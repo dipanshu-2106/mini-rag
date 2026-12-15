@@ -2,7 +2,7 @@
 
 Add text or a .txt/.md file, ask a question, and get an answer with inline citations.
 
-- Live URL: TODO
+- Live URL: https://mini-rag-ashy.vercel.app
 - Resume: TODO
 
 ## Architecture
