@@ -1,0 +1,16 @@
+GreenLeaf Library - Member Handbook
+(Fictional sample document for testing)
+1. About the Library
+GreenLeaf Library was founded in 2015. It has a collection of 12,000 books and a reading hall with 80 seats.
+2. Opening Hours
+The library is open from Monday to Saturday, 9:00 AM to 8:00 PM. It is closed on Sundays and public holidays.
+3. Membership
+Annual membership costs 600 rupees for adults and 300 rupees for students. Students must show a valid ID card when they join.
+4. Borrowing Rules
+A member can borrow up to 4 books at a time for 14 days. A loan can be renewed once for another 7 days, unless another member has reserved the book.
+5. Late Fees
+The late fee is 5 rupees per book per day. Borrowing is paused when unpaid fees exceed 200 rupees.
+6. Digital Services
+Members get free Wi-Fi and access to an e-book portal. Each member can print 10 pages free per month. Extra pages cost 2 rupees each.
+7. Contact
+Members can raise questions at the help desk on the ground floor between 10:00 AM and 6:00 PM.
