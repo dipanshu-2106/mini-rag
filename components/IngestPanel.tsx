@@ -1,6 +1,15 @@
 "use client";
-import { useRef, useState } from "react";
-
+import { useEffect, useRef, useState } from "react";
+type Doc = {
+  docId: string;
+  title: string;
+  source: "paste" | "file";
+  chars: number;
+  chunks: number;
+  savedAt: number;
+  text?: string;
+};
+const DOCS_KEY = "mini-rag-docs";
 export default function IngestPanel() {
   const [title, setTitle] = useState("");
   const [text, setText] = useState("");
@@ -8,8 +17,30 @@ export default function IngestPanel() {
   const [status, setStatus] = useState<{ ok?: boolean; message: string }>({ message: "" });
   const [busy, setBusy] = useState(false);
   const [over, setOver] = useState(false);
+  const [docs, setDocs] = useState<Doc[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [viewing, setViewing] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
-
+  // The list of documents lives in this browser only (the index itself is shared).
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(DOCS_KEY) || "[]");
+      if (Array.isArray(saved)) setDocs(saved);
+    } catch {}
+    setLoaded(true);
+  }, []);
+  useEffect(() => {
+    if (!loaded) return;
+    try {
+      localStorage.setItem(DOCS_KEY, JSON.stringify(docs));
+    } catch {
+      // Storage is full: keep the list but drop the stored text.
+      try {
+        localStorage.setItem(DOCS_KEY, JSON.stringify(docs.map(({ text: _text, ...rest }) => rest)));
+      } catch {}
+    }
+  }, [docs, loaded]);
   async function readFile(file?: File) {
     if (!file) return;
     if (!/\.(txt|md)$/i.test(file.name)) return setStatus({ ok: false, message: "Only .txt and .md files are supported." });
@@ -19,7 +50,6 @@ export default function IngestPanel() {
     setSource("file");
     setStatus({ message: "" });
   }
-
   async function save() {
     setBusy(true);
     setStatus({ message: "Chunking, embedding and saving..." });
@@ -30,6 +60,19 @@ export default function IngestPanel() {
         body: JSON.stringify({ title, text, source }),
       });
       const data = await res.json();
+      if (res.ok) {
+        const doc: Doc = {
+          docId: data.docId,
+          title: data.title,
+          source,
+          chars: text.trim().length,
+          chunks: data.chunks,
+          savedAt: Date.now(),
+          text: text.trim(),
+        };
+        // Saving the same title again replaces the old entry, like the index does.
+        setDocs((prev) => [doc, ...prev.filter((d) => d.docId !== doc.docId)]);
+      }
       setStatus({
         ok: res.ok,
         message: res.ok
@@ -42,7 +85,26 @@ export default function IngestPanel() {
       setBusy(false);
     }
   }
-
+  async function removeDoc(doc: Doc) {
+    if (!window.confirm(`Delete "${doc.title}"? Its chunks will be removed from the index.`)) return;
+    setDeleting(doc.docId);
+    try {
+      const res = await fetch("/api/documents", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ docId: doc.docId }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Delete failed.");
+      setDocs((prev) => prev.filter((d) => d.docId !== doc.docId));
+      if (viewing === doc.docId) setViewing(null);
+      setStatus({ ok: true, message: `Deleted "${doc.title}". It can take a few seconds to disappear from answers.` });
+    } catch (error) {
+      setStatus({ ok: false, message: error instanceof Error ? error.message : "Delete failed." });
+    } finally {
+      setDeleting(null);
+    }
+  }
   return (
     <section className="card">
       <h2>1. Add a document</h2>
@@ -58,7 +120,6 @@ export default function IngestPanel() {
         <button type="button" className="btn secondary" onClick={() => picker.current?.click()}>Browse files</button>
         <input ref={picker} type="file" accept=".txt,.md" hidden onChange={(e) => readFile(e.target.files?.[0])} />
       </div>
-
       <details className="paste">
         <summary>Or paste text</summary>
         <label htmlFor="title">Title</label>
@@ -68,7 +129,6 @@ export default function IngestPanel() {
           onChange={(e) => { setText(e.target.value); setSource("paste"); }} />
         <p className="hint">{text.length.toLocaleString("en-US")} / 200,000 characters</p>
       </details>
-
       <div className="saverow">
         {status.message ? (
           <p role="status" className={`status ${status.ok === true ? "ok" : status.ok === false ? "bad" : ""}`}>{status.message}</p>
@@ -76,6 +136,42 @@ export default function IngestPanel() {
         <button type="button" className="btn" onClick={save} disabled={busy || !text.trim()}>
           {busy ? "Saving..." : "Save document"}
         </button>
+      </div>
+      <div className="docs">
+        <h3>Your documents ({docs.length})</h3>
+        {docs.length === 0 ? (
+          <p className="hint">
+            No documents listed in this browser yet. Documents saved before this list existed do not show up here; save them again to list them.
+          </p>
+        ) : (
+          <ul className="doclist">
+            {docs.map((d) => (
+              <li key={d.docId} className="docrow">
+                <div className="docmeta">
+                  <b title={d.title}>{d.title}</b>
+                  <small>
+                    {d.chunks} chunk(s) | {d.chars.toLocaleString("en-US")} characters | {new Date(d.savedAt).toLocaleDateString()}
+                  </small>
+                </div>
+                <div className="docact">
+                  <button type="button" className="btn secondary mini" aria-expanded={viewing === d.docId}
+                    onClick={() => setViewing(viewing === d.docId ? null : d.docId)}>
+                    {viewing === d.docId ? "Hide" : "View"}
+                  </button>
+                  <button type="button" className="btn secondary mini danger" disabled={deleting === d.docId}
+                    onClick={() => removeDoc(d)}>
+                    {deleting === d.docId ? "Deleting..." : "Delete"}
+                  </button>
+                </div>
+                {viewing === d.docId && (
+                  <pre className="docview">
+                    {d.text ?? "The text is not stored in this browser (storage was full). The document is still saved for search."}
+                  </pre>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     </section>
   );
