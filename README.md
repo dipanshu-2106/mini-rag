@@ -3,7 +3,7 @@
 Add text or a .txt/.md file, ask a question, and get an answer with inline citations.
 
 - Live URL: https://mini-rag-ashy.vercel.app
-- Resume: TODO
+- Resume: https://drive.google.com/file/d/1aTjIvC7JmN-Qq7Uq9mKxuXwf6XXAr0QU/view?usp=sharing
 
 ## Architecture
 
